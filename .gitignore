@@ -1,0 +1,4 @@
+/chess-bot
+*.env
+.env
+.DS_Store

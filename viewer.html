@@ -1,0 +1,126 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>chess-match</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #262421; color: #bababa; margin: 0; padding: 24px; }
+  h1 { margin: 0 0 16px; font-weight: 500; letter-spacing: 0.02em; }
+  .wrap { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+  .board { display: grid; grid-template-columns: repeat(8, 64px); grid-template-rows: repeat(8, 64px); border: 2px solid #111; box-shadow: 0 4px 16px #0008; }
+  .sq { display: flex; align-items: center; justify-content: center; font-size: 48px; position: relative; line-height: 1; }
+  .sq.light { background: #f0d9b5; }
+  .sq.dark  { background: #b58863; }
+  .sq.last  { box-shadow: inset 0 0 0 4px #ffd966; }
+  .coord { position: absolute; font-size: 10px; color: #3339; top: 3px; left: 4px; font-family: ui-monospace, monospace; }
+  .sq.dark .coord { color: #f0d9b599; }
+  .white-piece { color: #fff; text-shadow: 0 1px 1px #0009, 0 0 2px #0006; }
+  .black-piece { color: #111; }
+  .panel { min-width: 320px; font-size: 13px; line-height: 1.55; }
+  .turn { font-size: 20px; margin-bottom: 12px; padding: 6px 10px; border-radius: 4px; display: inline-block; }
+  .turn.white { background: #f0d9b5; color: #222; }
+  .turn.black { background: #222; color: #f0d9b5; border: 1px solid #444; }
+  .turn.finished { background: #5a4; color: #fff; }
+  .meta { color: #888; margin-bottom: 12px; }
+  .meta code { color: #ddd; word-break: break-all; }
+  pre { background: #1a1917; padding: 10px; overflow: auto; max-height: 60vh; font-size: 12px; margin: 0; border-radius: 4px; }
+  h3 { margin: 18px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: #888; font-weight: 500; }
+</style>
+</head>
+<body>
+<h1>chess-match</h1>
+<div class="wrap">
+  <div id="board" class="board"></div>
+  <div class="panel">
+    <div id="turn" class="turn">loading…</div>
+    <div class="meta">
+      <div>ply <span id="ply">0</span> · status <span id="status">…</span></div>
+      <div>last <code id="last">—</code></div>
+      <div>fen <code id="fen">…</code></div>
+    </div>
+    <h3>moves</h3>
+    <pre id="moves"></pre>
+  </div>
+</div>
+<script>
+const PIECES = {
+  P:'\u2659', N:'\u2658', B:'\u2657', R:'\u2656', Q:'\u2655', K:'\u2654',
+  p:'\u265F', n:'\u265E', b:'\u265D', r:'\u265C', q:'\u265B', k:'\u265A',
+};
+const FILES = ['a','b','c','d','e','f','g','h'];
+
+function renderBoard(fen, last) {
+  const board = document.getElementById('board');
+  board.replaceChildren();
+  const rows = fen.split(' ')[0].split('/');
+  const from = last ? last.slice(0,2) : null;
+  const to   = last ? last.slice(2,4) : null;
+  for (let r = 0; r < 8; r++) {
+    let file = 0;
+    for (const ch of rows[r]) {
+      if (/\d/.test(ch)) {
+        for (let i = 0; i < +ch; i++) { addSquare(board, file, r, null, from, to); file++; }
+      } else {
+        addSquare(board, file, r, ch, from, to); file++;
+      }
+    }
+  }
+}
+
+function addSquare(board, file, rank, piece, from, to) {
+  const coord = FILES[file] + (8 - rank);
+  const sq = document.createElement('div');
+  sq.className = 'sq ' + ((file + rank) % 2 === 0 ? 'light' : 'dark');
+  if (coord === from || coord === to) sq.classList.add('last');
+  if (piece) {
+    const span = document.createElement('span');
+    span.textContent = PIECES[piece];
+    span.className = piece === piece.toUpperCase() ? 'white-piece' : 'black-piece';
+    sq.appendChild(span);
+  }
+  const c = document.createElement('span');
+  c.className = 'coord';
+  c.textContent = coord;
+  sq.appendChild(c);
+  board.appendChild(sq);
+}
+
+function formatMoves(moves) {
+  const lines = [];
+  for (let i = 0; i < moves.length; i += 2) {
+    const n = (i/2) + 1;
+    const w = moves[i];
+    const b = moves[i+1];
+    lines.push(`${n}. ${w.san.padEnd(7)} ${b ? b.san : ''}`);
+  }
+  return lines.join('\n');
+}
+
+async function poll() {
+  try {
+    const r = await fetch('/state');
+    if (!r.ok) return;
+    const s = await r.json();
+    renderBoard(s.fen, s.last);
+    const turnEl = document.getElementById('turn');
+    if (s.status === 'finished') {
+      turnEl.className = 'turn finished';
+      turnEl.textContent = s.outcome === 'draw' ? 'draw' : `${s.outcome} wins`;
+    } else {
+      turnEl.className = 'turn ' + s.turn;
+      turnEl.textContent = `${s.turn} to move`;
+    }
+    document.getElementById('ply').textContent = s.plyCount;
+    document.getElementById('status').textContent = s.status;
+    document.getElementById('fen').textContent = s.fen;
+    document.getElementById('last').textContent = s.last || '—';
+    document.getElementById('moves').textContent = formatMoves(s.moves || []);
+  } catch (e) { /* server may be restarting */ }
+}
+
+poll();
+setInterval(poll, 500);
+</script>
+</body>
+</html>
